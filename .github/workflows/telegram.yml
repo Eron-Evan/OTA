@@ -1,0 +1,40 @@
+name: Telegram post
+
+on:
+  push:
+    branches:
+      - cnb
+    paths:
+      - builds/*.json
+      - changelogs/*.txt
+  workflow_dispatch:
+    inputs:
+      device:
+        description: Codename
+        default: rodin
+
+jobs:
+  post:
+    if: github.repository == 'Eron-Evan/OTA'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Send Telegram post
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          DEVICE: ${{ inputs.device }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$DEVICE" ]; then
+            list=$DEVICE
+          else
+            files=$(git diff --name-only "$BEFORE" HEAD -- builds changelogs)
+            list=$(echo "$files" | sed -nE 's#^(builds|changelogs)/([^/]+)\.(json|txt)$#\2#p' | sort -u)
+          fi
+          for c in $list; do
+            [ -f "builds/$c.json" ] || continue
+            python3 .github/telegram_post.py "builds/$c.json" "changelogs/$c.txt"
+          done
